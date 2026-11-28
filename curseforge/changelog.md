@@ -1,3 +1,7 @@
+# 1.3.3
+
+- **No more false "back" pulses** in a fight when the game won't say whether the global cooldown is running: a few spells cast one after another made Death Coil or Howl of Terror look like they were cooling down on their own. Now, while they all cool down together (Shadow Bolt too, which has no cooldown of its own), that's the global cooldown and doesn't count; one still cooling down once the others are ready is its own, and its pulse still comes.
+
 # 1.3.2
 
 - **No more false "back" pulses after shooting your wand**: each shot shows your spells cooling down for a moment, and since the game hides cooldown times in a fight, that looked like their own cooldown. Now the time you spend shooting, and a moment after, doesn't count.

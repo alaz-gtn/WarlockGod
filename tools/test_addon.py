@@ -1242,6 +1242,9 @@ S.itemCooldowns = lua.table()
 # won't say whose cooldown it is (its timer may even count the global one)
 def gcd(active):
     G.COOLDOWNS[61304] = lua.table(isActive=active, duration=G.SECRET, startTime=G.SECRET)
+    # It shows on every spell that waits for it: Howl of Terror and Shadow Bolt too
+    for i in (5484, 686):
+        G.COOLDOWNS[i] = lua.table(isActive=active, duration=G.SECRET, startTime=G.SECRET, isOnGCD=G.SECRET)
 
 
 def hidden_coil(active):
@@ -1277,6 +1280,8 @@ check(pplace.shown and part.icon.tex == 6789, "in combat, Death Coil back after 
 tick(1.2)
 G.COOLDOWNS[61304] = None
 G.COOLDOWNS[6789] = None
+G.COOLDOWNS[5484] = lua.table(isActive=False, duration=0)
+G.COOLDOWNS[686] = None
 tick(1.2)
 # A mob silences you: every spell shows cooling down for 4 s, and none of them was
 S.LOC = 1
@@ -1332,6 +1337,59 @@ S.now = S.now + 3
 tick()
 G.COOLDOWNS[61304] = None
 G.COOLDOWNS[6789] = None
+# In combat with Death Coil, Howl of Terror, Soul Fire and Shadow Bolt known: the global cooldown shows
+# all of them cooling down, and the game may not say a thing about it (no 61304, every time hidden).
+# Fel Domination doesn't wait for it: ready all along, it says nothing (MageGod 1.5.5)
+know(6353, 18708)
+G.COOLDOWNS[18708] = lua.table(isActive=False, duration=G.SECRET, startTime=G.SECRET, isOnGCD=G.SECRET)
+SHARED = (6789, 5484, 6353, 686)
+
+
+def all_cooling(active, only=SHARED):
+    for i in only:
+        G.COOLDOWNS[i] = lua.table(isActive=active, duration=G.SECRET, startTime=G.SECRET, isOnGCD=G.SECRET)
+
+
+def global_chain():
+    for _ in range(4):
+        all_cooling(True)
+        G.Fire("SPELL_UPDATE_COOLDOWN")
+        for _ in range(7):
+            tick()
+    all_cooling(False)
+    tick()
+
+
+global_chain()
+check(not pplace.shown, "in combat, four global cooldowns in a row, the game saying nothing of them: no pulse")
+# The global one never running, as the game says: still all of them at once, so not theirs
+G.COOLDOWNS[61304] = lua.table(isActive=False, duration=0, startTime=0)
+global_chain()
+check(not pplace.shown, "the game says the global cooldown isn't running, and they all cool down together: no pulse")
+G.COOLDOWNS[61304] = None
+# Low level, only Death Coil and Shadow Bolt known: Shadow Bolt says it's the global one
+know(5484, 6353, on=False)
+global_chain()
+check(not pplace.shown, "only Death Coil and Shadow Bolt known: Shadow Bolt cooling down too, no pulse")
+know(5484, 6353)
+# Death Coil cast in the fight, unseen: once the others are ready it still cools down
+G.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", G.SECRET)
+all_cooling(True)
+G.Fire("SPELL_UPDATE_COOLDOWN")
+tick(1.5)
+all_cooling(False, (5484, 6353, 686))
+tick()
+check(ns.PulseState("deathCoil").own, "Death Coil cooling down with the others ready: its own")
+for _ in range(10):
+    tick(1)
+all_cooling(False, (6789,))
+tick()
+check(pplace.shown and part.icon.tex == 6789, "Death Coil back: its pulse")
+tick(1.2)
+for i in SHARED + (18708,):
+    G.COOLDOWNS[i] = None
+G.COOLDOWNS[5484] = lua.table(isActive=False, duration=0)
+know(6353, 18708, on=False)
 out = slash("pulso" if es else "cooldowns")
 check(pplace.shown, "/warlockgod cooldowns shows it")
 tick(1.2)

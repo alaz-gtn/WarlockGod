@@ -119,6 +119,39 @@ local function Shooting(now)
 	return shooting or now < shotUntil
 end
 
+-- Death Coil, Howl of Terror, Soul Fire, Bane of Doom, Shadow Ward, Inferno and Ritual of Doom wait for
+-- the global cooldown, as Shadow Bolt does (no cooldown of its own, known from level 1), and a silence or
+-- a wand shot shows them all cooling down at once. One of them ready says none of that is running, so
+-- another one still cooling down is on its own cooldown. Fel Domination and Amplify Curse don't wait for
+-- it: ready under a global cooldown, they'd make it look like the others' own. Read once per look, for
+-- all of them (MageGod 1.5.5)
+local SHARED = { deathCoil = true, howl = true, soulFire = true, baneOfDoom = true, shadowWard = true,
+	inferno = true, ritualOfDoom = true, shadowBolt = true }
+local REFERENCE = { key = "shadowBolt", spells = { 686, 695, 705, 1088, 1106, 7641, 11659, 11660, 11661, 25307 } }
+local coolingNow = {}
+
+-- Is it cooling down on its own? true: another one is ready. false: all of them are cooling down,
+-- the others not on their own cooldowns either. nil when it can't tell (only one of them known)
+local function Alone(key)
+	if not SHARED[key] then return nil end
+	local any = false
+	for other in pairs(SHARED) do
+		if other ~= key then
+			local c, o = coolingNow[other], byKey[other]
+			if c == false then return true end
+			if c == true and not (o and (o.real or o.own)) then any = true end
+		end
+	end
+	if any then return false end
+end
+
+-- The game hides both how long it has left and whether it's the global cooldown: only then do the
+-- others say anything Own can't
+local function Hidden(info)
+	local duration, gcd = info.duration, info.isOnGCD
+	return (duration == nil or ns.IsSecret(duration)) and (gcd == nil or ns.IsSecret(gcd))
+end
+
 -- Is that its own cooldown and not the global one? nil when the game won't say
 local function Own(w, info)
 	local duration = info.duration
@@ -245,10 +278,15 @@ local function Check(w)
 	-- say the silence is over a moment before the spells. A stone's cooldown is the item's: neither
 	-- shows on it
 	if cooling and not w.items and not w.real and (Shooting(now) or Locked(w.known)) then w.lockedAt = now end
+	local alone
+	if cooling and not w.real and not w.own and Hidden(info) then alone = Alone(w.key) end
 	if cooling and not w.real and w.lockedAt and now - w.lockedAt < 0.5 then
 		-- What it shows now may be the silence's: its wait starts again when that is over
 		w.own, w.since = false, now
+	elseif alone == false then
+		w.since = now -- all of them at once: the global cooldown, a silence or a shot. Its wait starts afresh
 	elseif cooling then
+		if alone then w.own, w.real = true, true end
 		local own = not w.own and Own(w, info)
 		if own then w.own, w.real = true, true end
 		-- Only the global cooldown, as the game says: its time doesn't count. Spells cast one after
@@ -275,6 +313,16 @@ local function Check(w)
 	end
 end
 
+-- One look at all of them
+local function Look()
+	for key in pairs(SHARED) do
+		local w, c = byKey[key] or REFERENCE, nil
+		if w.known then c = Cooling(w) end
+		coolingNow[key] = c
+	end
+	for _, w in ipairs(WATCH) do Check(w) end
+end
+
 local function Busy()
 	for _, w in ipairs(WATCH) do
 		if w.since or w.own then return true end
@@ -290,16 +338,17 @@ poller:SetScript("OnUpdate", function(self, elapsed)
 	waited = waited + elapsed
 	if waited < POLL then return end
 	waited = 0
-	for _, w in ipairs(WATCH) do Check(w) end
+	Look()
 	if not Busy() then self:Hide() end
 end)
 
 local function Watch()
-	for _, w in ipairs(WATCH) do Check(w) end
+	Look()
 	if Busy() then poller:Show() end
 end
 
 local function Learn()
+	REFERENCE.known = Resolve(REFERENCE)
 	for _, w in ipairs(WATCH) do
 		w.known = Resolve(w)
 		w.names = {}
