@@ -3,8 +3,8 @@ local L = ns.L
 
 -- A small reminder beside the chat when you aren't Well Fed: in Forever cooked food also gives +5%
 -- XP from kills for 15 minutes. A click on it opens the list of your XP food, and a click on one
--- eats it. Under it, the reagents you're running low on (Reagents.lua). As MageGod's, in the
--- warlock's colours
+-- eats it; with only one kind in your bags the click eats that one. Under it, the reagents you're
+-- running low on (Reagents.lua). As MageGod's, in the warlock's colours
 local WELL_FED = 19705
 local ROW, ROW_GAP = 22, 2
 local ACCENT = ns.ACCENT
@@ -186,7 +186,8 @@ local function FillMenu()
 end
 
 -- The small list beside the chat: the food reminder first, then the reagents you're running low on.
--- Plain frames (they cast nothing), so they can come and go any time
+-- The food reminder is the game's protected button (it may eat your food), and so the list holding
+-- it changes only out of combat: it goes as the fight starts and comes back after
 local list = CreateFrame("Frame", "WarlockGodFood", UIParent)
 list:SetSize(150, ROW)
 list:Hide()
@@ -199,12 +200,12 @@ function list:placeDefault()
 	return true
 end
 
-local row = CreateFrame("Button", "WarlockGodFoodRow", list)
+local row = CreateFrame("Button", "WarlockGodFoodRow", list, "SecureActionButtonTemplate")
 row:SetSize(150, ROW)
 row:Hide()
 Dress(row)
 row:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
-row:RegisterForClicks("LeftButtonUp")
+row:RegisterForClicks("AnyUp", "AnyDown")
 
 local function ToggleMenu()
 	if InCombatLockdown() then return end
@@ -219,10 +220,14 @@ local function ToggleMenu()
 	menu:Show()
 end
 ns.ToggleFoodMenu = ToggleMenu
-row:SetScript("OnClick", ToggleMenu)
+-- With one kind of food the game eats it (its "item" attribute); with more, the list opens
+row:HookScript("OnClick", function(self, _, down)
+	if not down and not self.itemID then ToggleMenu() end
+end)
 row:SetScript("OnEnter", function(self)
 	GameTooltip:SetOwner(self, "ANCHOR_TOP")
-	GameTooltip:AddLine(L.CLICK_FOOD, 0.6, 0.6, 1)
+	if self.itemID and GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.itemID) end
+	GameTooltip:AddLine(self.itemID and L.CLICK_EAT or L.CLICK_FOOD, 0.6, 0.6, 1)
 	GameTooltip:Show()
 end)
 row:SetScript("OnLeave", GameTooltip_Hide)
@@ -286,7 +291,7 @@ local function RepairRows()
 end
 
 function ns.UpdateFood()
-	if not ready then return end
+	if not ready or InCombatLockdown() then return end -- the fight's start hid it all
 	local food = ns.IsWarlock() and (ns.unlocked and ns.db.food.enabled or not ns.unlocked and Missing())
 	local reagents = LowReagents()
 	-- The repair and bag rows follow the reagents', each with its own picture
@@ -298,11 +303,19 @@ function ns.UpdateFood()
 		row.icon:SetDesaturated(true)
 		ThinFont(row.text, 13)
 		row.text:SetText(L.FOOD_MISSING)
+		-- Only one XP food in your bags: the click eats it, no list to pick it from (not the sample you
+		-- drag about)
+		local only = not ns.unlocked and #foodStock == 1 and foodStock[1].id or nil
+		local use = only and ("item:" .. only) or nil
+		if row:GetAttribute("type") ~= (use and "item" or nil) then row:SetAttribute("type", use and "item" or nil) end
+		if row:GetAttribute("item") ~= use then row:SetAttribute("item", use) end
+		row.itemID = only
+		if only then menu:Hide() end
 		shown[#shown + 1] = row
 		row:Show()
 	else
 		row:Hide()
-		if not InCombatLockdown() then menu:Hide() end
+		menu:Hide()
 	end
 	for i, r in ipairs(reagents) do
 		local f = ReagentRow(i)
@@ -371,8 +384,9 @@ events:SetScript("OnEvent", function(self, event)
 		Scan()
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		inCombat = true
-		-- Before the game locks its buttons for the fight
+		-- Before the game locks its buttons for the fight: nothing here to show in one
 		menu:Hide()
+		if not ns.unlocked then list:Hide() end
 	elseif event == "BAG_UPDATE_DELAYED" then
 		ScanFood()
 		if menu:IsShown() and not InCombatLockdown() then FillMenu() end

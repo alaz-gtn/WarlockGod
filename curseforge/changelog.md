@@ -1,3 +1,7 @@
+# 1.3.4
+
+- **One click less for your XP food**: when you carry only one kind of food that gives XP, a click on the food reminder beside the chat eats it straight away instead of opening the list to pick it from. With two or more kinds, the list opens as before.
+
 # 1.3.3
 
 - **No more false "back" pulses** in a fight when the game won't say whether the global cooldown is running: a few spells cast one after another made Death Coil or Howl of Terror look like they were cooling down on their own. Now, while they all cool down together (Shadow Bolt too, which has no cooldown of its own), that's the global cooldown and doesn't count; one still cooling down once the others are ready is its own, and its pulse still comes.

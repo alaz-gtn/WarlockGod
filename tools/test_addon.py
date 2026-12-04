@@ -122,11 +122,12 @@ GetInventoryItemTexture = function(_, slot) local id = GetInventoryItemID("playe
 UnitRangedDamage = function() return G.wandSpeed end
 GetWeaponEnchantInfo = function() return G.weaponEnchant, G.enchantMs end
 NUM_BAG_SLOTS = 4
-FOODS = { [700] = "Roast Raptor", [701] = "Freshly Baked Bread" }
+FOODS = { [700] = "Roast Raptor", [701] = "Freshly Baked Bread", [702] = "Smoked Bear Meat" }
 ITEM_SPELL_TRIGGER_ONUSE = "Use:"
 FOOD_TIPS = {
   [700] = "Use: Restores 1392 health over 27 sec. If you spend at least 10 seconds eating you will become well fed and gain 12 Stamina and Spirit for 15 min.",
   [701] = "Use: Restores 552 health over 24 sec. Must remain seated while eating.",
+  [702] = "Use: Restores 874 health over 27 sec. If you spend at least 10 seconds eating you will become well fed and gain 8 Stamina and Spirit for 15 min.",
 }
 C_Container = {
   GetContainerNumSlots = function(bag) return G.bags[bag] and #G.bags[bag] or 0 end,
@@ -718,12 +719,36 @@ check(fs.list.shown and fs.list.point[1] == "LEFT" and G.Same(fs.list.point[2], 
 S.bags = lua.table()
 S.bags[0] = lua.table(lua.table(700, 3), lua.table(701, 5))
 G.Fire("BAG_UPDATE_DELAYED")
-food.scripts.OnClick(food)
 menu = fs.menu
+
+
+def click_food():
+    """A click on the reminder: the game does what its attributes say, then the addon's hook"""
+    food.hooks.OnClick(food, "LeftButton", False)
+    return (food.attrs["type"], food.attrs["item"])
+
+
+ate = click_food()
+check(ate == ("item", "item:700") and not menu.shown, f"the only XP food (not the bread): a click eats it, no list: {ate}")
+S.bags[0] = lua.table(lua.table(700, 3), lua.table(701, 5), lua.table(702, 2))
+G.Fire("BAG_UPDATE_DELAYED")
+ate = click_food()
+check(ate == (None, None), f"two kinds: the click eats nothing... {ate}")
 rows = [r for r in fs.menuRows.values() if r.shown]
-check(menu.shown and len(rows) == 1 and rows[0].attrs["item"] == "item:700" and "Roast Raptor" in rows[0].text.text,
-      "a click lists your XP food (not the bread): a click eats it")
-food.scripts.OnClick(food)
+check(menu.shown and [r.attrs["item"] for r in rows] == ["item:700", "item:702"] and "Roast Raptor" in rows[0].text.text,
+      "...it lists your XP food: a click on one eats it")
+S.bags[0] = lua.table(lua.table(702, 2), lua.table(701, 5))
+G.Fire("BAG_UPDATE_DELAYED")
+check(not menu.shown and food.attrs["item"] == "item:702", "down to one kind: the list goes, the click eats that one")
+S.bags[0] = lua.table(lua.table(700, 3), lua.table(701, 5))
+G.Fire("BAG_UPDATE_DELAYED")
+S.combat = True
+G.Fire("PLAYER_REGEN_DISABLED")
+check(not fs.list.shown, "in combat: the reminder goes as the fight starts")
+G.Fire("BAG_UPDATE_DELAYED")
+S.combat = False
+G.Fire("PLAYER_REGEN_ENABLED")
+check(food.shown and fs.list.shown and food.attrs["item"] == "item:700", "and comes back after it")
 auras(Demon_Armor=(1800, 1800), Soul_Link=(0, 0), Well_Fed=(800, 900))
 check(not food.shown and not menu.shown, "Well Fed: gone")
 auras(Demon_Armor=(1800, 1800), Soul_Link=(0, 0))
