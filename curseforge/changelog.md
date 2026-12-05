@@ -1,3 +1,7 @@
+# 1.3.5
+
+- **One gathering reminder, not two**: with FarmGod installed and its tracking reminder on, this addon leaves that reminder to FarmGod, so Find Herbs or Find Minerals is never asked for twice. Without FarmGod, or with its reminder off, it shows here as before.
+
 # 1.3.4
 
 - **One click less for your XP food**: when you carry only one kind of food that gives XP, a click on the food reminder beside the chat eats it straight away instead of opening the list to pick it from. With two or more kinds, the list opens as before.

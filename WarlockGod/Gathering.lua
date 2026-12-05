@@ -76,6 +76,8 @@ end
 function ns.GatherReminder()
 	local db = ns.db and ns.db.gather
 	if not (db and db.enabled) then return end
+	-- FarmGod shows this same reminder itself while its own is on: one, never two
+	if FarmGod_ShowsGather and FarmGod_ShowsGather() then return end
 	local have = {}
 	for _, g in ipairs(GATHER) do
 		if Knows(g.spell) then have[g.key] = true end

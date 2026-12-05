@@ -2036,6 +2036,33 @@ know(r.spells[1], on=False)
 G.Fire("SPELLS_CHANGED")
 lua.execute("LibStub = nil")
 
+# ---------------------------------------------------------------- The tracking reminder, left to FarmGod (shared file)
+# (ClassGods/test_gather_block.py: the same block in every ...God harness)
+lua.execute('''
+G.gatherSaved = { minimap = C_Minimap, know = IsPlayerSpell, inside = IsInInstance, taxi = UnitOnTaxi, blocked = false }
+C_Minimap = { GetNumTrackingTypes = function() return 1 end,
+  GetTrackingInfo = function(i) return { name = "Find Herbs", spellID = 2383, active = false } end }
+IsPlayerSpell = function(id) return id == 2383 end
+IsInInstance = function() return false, "none" end
+UnitOnTaxi = function() return false end
+''')
+gather_db = ns.db.gather
+gather_was = gather_db.enabled
+gather_db.enabled = True
+gather_blocked = ns.GatherBlocked
+ns.GatherBlocked = None
+check(ns.GatherReminder() is not None, "Find Herbs off out in the world: the tracking reminder")
+lua.execute("FarmGod_ShowsGather = function() return true end")
+check(ns.GatherReminder() is None, "FarmGod shows that reminder itself: this addon leaves it, never two")
+lua.execute("FarmGod_ShowsGather = function() return false end")
+check(ns.GatherReminder() is not None, "FarmGod's turned off: the reminder is back here")
+lua.execute('''
+FarmGod_ShowsGather = nil
+C_Minimap, IsPlayerSpell, IsInInstance, UnitOnTaxi = G.gatherSaved.minimap, G.gatherSaved.know, G.gatherSaved.inside, G.gatherSaved.taxi
+''')
+ns.GatherBlocked = gather_blocked
+gather_db.enabled = gather_was
+
 # ---------------------------------------------------------------- Missing buffs your group can give (shared file)
 # (ClassGods/test_groupneeds_block.py: the same block in every ...God harness)
 me = {"HunterGod": "HUNTER", "MageGod": "MAGE", "WarriorGod": "WARRIOR", "PaladinGod": "PALADIN", "RogueGod": "ROGUE",
